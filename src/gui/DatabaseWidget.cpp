@@ -142,7 +142,7 @@ DatabaseWidget::DatabaseWidget(QSharedPointer<Database> db, QWidget* parent)
     rightHandSideVBox->setContentsMargins(0, 0, 0, 0);
     rightHandSideVBox->addWidget(m_searchingLabel);
     rightHandSideVBox->addWidget(m_shareLabel);
-    rightHandSideVBox->addWidget(m_previewSplitter);
+    rightHandSideVBox->addWidget(m_previewSplitter, 1);
     rightHandSideWidget->setLayout(rightHandSideVBox);
     m_entryView = new EntryView(rightHandSideWidget);
 
@@ -153,8 +153,9 @@ DatabaseWidget::DatabaseWidget(QSharedPointer<Database> db, QWidget* parent)
     m_mainSplitter->setStretchFactor(1, 100);
     m_mainSplitter->setSizes({1, 1});
 
-    m_previewSplitter->setOrientation(Qt::Vertical);
+    m_previewSplitter->setObjectName("previewSplitter");
     m_previewSplitter->setChildrenCollapsible(true);
+    applyPreviewPanelPosition();
 
     m_groupView->setObjectName("groupView");
     m_groupView->setContextMenuPolicy(Qt::CustomContextMenu);
@@ -169,11 +170,14 @@ DatabaseWidget::DatabaseWidget(QSharedPointer<Database> db, QWidget* parent)
     m_searchingLabel->setObjectName("SearchBanner");
     m_searchingLabel->setText(tr("Searching…"));
     m_searchingLabel->setAlignment(Qt::AlignCenter);
+    // The banners must never take more height than their text needs
+    m_searchingLabel->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
     m_searchingLabel->setVisible(false);
 
     m_shareLabel->setObjectName("KeeShareBanner");
     m_shareLabel->setRawText(tr("Shared group…"));
     m_shareLabel->setAlignment(Qt::AlignCenter);
+    m_shareLabel->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
     m_shareLabel->setVisible(false);
 
     m_previewView->setObjectName("previewWidget");
@@ -396,7 +400,11 @@ void DatabaseWidget::setSplitterSizes(const QHash<Config::ConfigKey, QList<int>>
             break;
         case Config::GUI_PreviewSplitterState:
             if (value.size() < 2) {
-                value = QList({static_cast<int>(height() * 0.8), static_cast<int>(height() * 0.2)});
+                if (m_previewSplitter->orientation() == Qt::Horizontal) {
+                    value = QList({static_cast<int>(width() * 0.6), static_cast<int>(width() * 0.4)});
+                } else {
+                    value = QList({static_cast<int>(height() * 0.8), static_cast<int>(height() * 0.2)});
+                }
             }
             m_previewSplitter->setSizes(value);
             break;
@@ -418,6 +426,19 @@ void DatabaseWidget::onConfigChanged(Config::ConfigKey key)
         // Toggle the group splitter visibility and reset the size
         m_groupSplitter->setVisible(!config()->get(Config::GUI_HideGroupPanel).toBool());
         setSplitterSizes({{Config::GUI_SplitterState, QList<int>({})}});
+    } else if (key == Config::GUI_PreviewPanelPosition) {
+        applyPreviewPanelPosition();
+    }
+}
+
+void DatabaseWidget::applyPreviewPanelPosition()
+{
+    const auto position = config()->get(Config::GUI_PreviewPanelPosition).toString();
+    const auto orientation = position == QStringLiteral("right") ? Qt::Horizontal : Qt::Vertical;
+    if (m_previewSplitter->orientation() != orientation) {
+        m_previewSplitter->setOrientation(orientation);
+        // Stored sizes belong to the other orientation, fall back to the default ratio
+        setSplitterSizes({{Config::GUI_PreviewSplitterState, QList<int>({})}});
     }
 }
 
