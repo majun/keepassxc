@@ -26,6 +26,7 @@ namespace Ui
     class EntryPreviewWidget;
 }
 
+class QAbstractItemView;
 class QFrame;
 class QGridLayout;
 class QLabel;
@@ -113,7 +114,10 @@ private:
     static QLayoutItem* gridItem(QGridLayout* grid, const QObject* object);
     static QList<GridItemPosition> moveGridItems(QGridLayout* grid, const QList<GridItemPosition>& targets);
     void setEntryListLayout(bool enabled);
-    void fitAttributesTableToContents();
+    void fitEntryAdvancedToContents();
+    void fitEntryAutotypeToContents();
+    static int itemViewContentsHeight(const QAbstractItemView* view);
+    static void setFitHeight(QWidget* widget, int height);
     void setTabEnabled(QTabWidget* tabWidget, QWidget* widget, bool enabled);
 
     static QString hierarchy(const Group* group, const QString& title);

@@ -38,6 +38,7 @@
 #include <QTableWidget>
 #include <QTest>
 #include <QToolBar>
+#include <QTreeWidget>
 
 #include "config-keepassx-tests.h"
 #include "core/PasswordHealth.h"
@@ -2511,9 +2512,46 @@ void TestGui::testEntryPreviewSections()
     const int expectedHeight = attributesTable->verticalHeader()->length() + 2 * attributesTable->frameWidth();
     QCOMPARE(attributesTable->maximumHeight(), expectedHeight);
     QTRY_COMPARE(attributesTable->height(), expectedHeight);
+
+    // Empty parts of the Advanced section are hidden
+    auto* attributesTitle = preview->findChild<QWidget*>("attributesTitleLabel");
+    QVERIFY(attributesTitle);
+    QVERIFY(attributesTitle->isVisible());
+    QVERIFY(attributesTable->isVisible());
+    QVERIFY(!attachmentsTitle->isVisible());
+    QVERIFY(!attachments->isVisible());
+
     noAutoTypeEntry->attributes()->remove("first");
     noAutoTypeEntry->attributes()->remove("second");
+    noAutoTypeEntry->attachments()->set("file.txt", QByteArray("content"));
     preview->refresh();
+    QVERIFY(!attributesTitle->isVisible());
+    QVERIFY(!attributesTable->isVisible());
+    QVERIFY(attachmentsTitle->isVisible());
+    QVERIFY(attachments->isVisible());
+    // Attachments are only as high as their rows, but at least as high as their buttons
+    QCOMPARE(attachments->minimumHeight(), attachments->maximumHeight());
+    QVERIFY(attachments->maximumHeight() < 200);
+    noAutoTypeEntry->attachments()->clear();
+    preview->refresh();
+
+    // Auto-Type associations table is hidden when empty and only as high as its rows otherwise
+    auto* autotypeTree = preview->findChild<QTreeWidget*>("entryAutotypeTree");
+    QVERIFY(autotypeTree);
+    entryView->setCurrentEntry(autoTypeEntry);
+    QTRY_VERIFY(autotype->isVisible());
+    QVERIFY(!autotypeTree->isVisible());
+    AutoTypeAssociations::Association association;
+    association.window = "Example Window";
+    association.sequence = "{USERNAME}";
+    autoTypeEntry->autoTypeAssociations()->add(association);
+    preview->refresh();
+    QVERIFY(autotypeTree->isVisible());
+    QCOMPARE(autotypeTree->minimumHeight(), autotypeTree->maximumHeight());
+    QVERIFY(autotypeTree->maximumHeight() < 120);
+    autoTypeEntry->autoTypeAssociations()->clear();
+    entryView->setCurrentEntry(noAutoTypeEntry);
+    QTRY_VERIFY(!autotype->isVisible());
 
     // Clicking the URL moves focus to the visible sections, not the hidden tab widget
     m_mainWindow->activateWindow();
@@ -2554,6 +2592,12 @@ void TestGui::testEntryPreviewSections()
     QCOMPARE(gridPosition(attachmentsTitle), qMakePair(0, 1));
     QCOMPARE(gridPosition(attachments), qMakePair(1, 1));
     QCOMPARE(attributesTable->maximumHeight(), QWIDGETSIZE_MAX);
+    QCOMPARE(attachments->maximumHeight(), QWIDGETSIZE_MAX);
+    QCOMPARE(autotypeTree->maximumHeight(), QWIDGETSIZE_MAX);
+    QVERIFY(!attributesTitle->isHidden());
+    QVERIFY(!attachmentsTitle->isHidden());
+    QVERIFY(!attachments->isHidden());
+    QVERIFY(!autotypeTree->isHidden());
 
     // Menu action toggles the setting
     auto* action = m_mainWindow->findChild<QAction*>("actionShowPreviewSections");

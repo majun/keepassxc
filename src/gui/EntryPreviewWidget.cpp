@@ -35,6 +35,8 @@
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QTabWidget>
+#include <QTableView>
+#include <QTreeView>
 #include <QVBoxLayout>
 #include <QtMath>
 namespace
@@ -98,7 +100,7 @@ EntryPreviewWidget::EntryPreviewWidget(QWidget* parent)
 
     // Revealing a protected attribute can change the row height
     connect(m_ui->entryAttributesTable->verticalHeader(), &QHeaderView::sectionResized, this, [this] {
-        fitAttributesTableToContents();
+        fitEntryAdvancedToContents();
     });
 
     connect(config(), &Config::changed, this, [this](Config::ConfigKey key) {
@@ -489,8 +491,8 @@ void EntryPreviewWidget::updateEntryAdvancedTab()
     m_ui->entryAttributesTable->horizontalHeader()->setStretchLastSection(true);
     m_ui->entryAttributesTable->resizeColumnsToContents();
     m_ui->entryAttributesTable->resizeRowsToContents();
-    fitAttributesTableToContents();
     m_ui->entryAttachmentsWidget->linkAttachments(m_currentEntry->attachments());
+    fitEntryAdvancedToContents();
 }
 
 void EntryPreviewWidget::updateEntryAutotypeTab()
@@ -509,6 +511,7 @@ void EntryPreviewWidget::updateEntryAutotypeTab()
     }
 
     m_ui->entryAutotypeTree->addTopLevelItems(items);
+    fitEntryAutotypeToContents();
     setTabEnabled(m_ui->entryTabWidget,
                   m_ui->entryAutotypeTab,
                   m_currentEntry->autoTypeEnabled() && m_currentEntry->groupAutoTypeEnabled());
@@ -780,7 +783,6 @@ void EntryPreviewWidget::setEntryListLayout(bool enabled)
         m_advancedGridRestore = moveGridItems(advanced,
                                               {{gridItem(advanced, m_ui->attachmentsTitleLabel), 2, 0, 1, 1},
                                                {gridItem(advanced, m_ui->entryAttachmentsWidget), 3, 0, 1, 1}});
-        fitAttributesTableToContents();
     } else if (!enabled && !m_generalGridRestore.isEmpty()) {
         moveGridItems(general, m_generalGridRestore);
         m_generalGridRestore.clear();
@@ -789,22 +791,73 @@ void EntryPreviewWidget::setEntryListLayout(bool enabled)
         general->setColumnStretch(5, 1);
         moveGridItems(advanced, m_advancedGridRestore);
         m_advancedGridRestore.clear();
-        m_ui->entryAttributesTable->setMinimumHeight(0);
-        m_ui->entryAttributesTable->setMaximumHeight(QWIDGETSIZE_MAX);
+    }
+    fitEntryAdvancedToContents();
+    fitEntryAutotypeToContents();
+}
+
+int EntryPreviewWidget::itemViewContentsHeight(const QAbstractItemView* view)
+{
+    // Height that shows the header and all rows of the view without scrolling
+    int height = 2 * view->frameWidth();
+    const QHeaderView* header = nullptr;
+    if (auto* table = qobject_cast<const QTableView*>(view)) {
+        header = table->horizontalHeader();
+        height += table->verticalHeader()->length();
+    } else if (auto* tree = qobject_cast<const QTreeView*>(view)) {
+        header = tree->header();
+        const int rows = view->model() ? view->model()->rowCount(view->rootIndex()) : 0;
+        for (int row = 0; row < rows; ++row) {
+            height += view->sizeHintForRow(row);
+        }
+    }
+    if (header && !header->isHidden()) {
+        height += header->sizeHint().height();
+    }
+    return height;
+}
+
+void EntryPreviewWidget::setFitHeight(QWidget* widget, int height)
+{
+    if (height < 0) {
+        widget->setMinimumHeight(0);
+        widget->setMaximumHeight(QWIDGETSIZE_MAX);
+    } else {
+        widget->setFixedHeight(height);
     }
 }
 
-void EntryPreviewWidget::fitAttributesTableToContents()
+void EntryPreviewWidget::fitEntryAdvancedToContents()
 {
-    if (!m_entrySections.active) {
-        return;
-    }
-    auto* table = m_ui->entryAttributesTable;
-    int height = table->verticalHeader()->length() + 2 * table->frameWidth();
-    if (table->horizontalHeader()->isVisible()) {
-        height += table->horizontalHeader()->height();
-    }
-    table->setFixedHeight(height);
+    // In sections mode empty parts are hidden and the tables only take the height of their rows
+    const bool active = m_entrySections.active;
+    auto* attributesTable = m_ui->entryAttributesTable;
+    const bool showAttributes = !active || attributesTable->rowCount() > 0;
+    m_ui->attributesTitleLabel->setVisible(showAttributes);
+    attributesTable->setVisible(showAttributes);
+    setFitHeight(attributesTable, active ? itemViewContentsHeight(attributesTable) : -1);
+
+    auto* attachments = m_ui->entryAttachmentsWidget;
+    auto* attachmentsView = attachments->findChild<QTableView*>("attachmentsView");
+    auto* attachmentsActions = attachments->findChild<QWidget*>("actionsWidget");
+    Q_ASSERT(attachmentsView && attachmentsActions);
+    const bool showAttachments = !active || (attachmentsView->model() && attachmentsView->model()->rowCount() > 0);
+    m_ui->attachmentsTitleLabel->setVisible(showAttachments);
+    attachments->setVisible(showAttachments);
+    setFitHeight(attachments,
+                 active ? qMax(itemViewContentsHeight(attachmentsView), attachmentsActions->sizeHint().height()) : -1);
+}
+
+void EntryPreviewWidget::fitEntryAutotypeToContents()
+{
+    const bool active = m_entrySections.active;
+    auto* tree = m_ui->entryAutotypeTree;
+    tree->setVisible(!active || tree->topLevelItemCount() > 0);
+    setFitHeight(tree, active ? itemViewContentsHeight(tree) : -1);
+    // All rows fit and the last column stretches, but the tree still shows scroll bars when they fill it exactly
+    const auto scrollBarPolicy = active ? Qt::ScrollBarAlwaysOff : Qt::ScrollBarAsNeeded;
+    tree->setVerticalScrollBarPolicy(scrollBarPolicy);
+    tree->setHorizontalScrollBarPolicy(scrollBarPolicy);
 }
 
 void EntryPreviewWidget::applySectionsMode()
